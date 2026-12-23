@@ -74,12 +74,11 @@ impl Weirpack {
             let linter = WeirLinter::new(rule)?;
             match linter.into_sentence_linter() {
                 Ok(linter) => group.add_sentence_expr_linter(name, linter),
-                Err(linter) => group.add_chunk_expr_linter(
-                    name,
-                    linter
-                        .into_chunk_linter()
-                        .unwrap_or_else(|_| unreachable!()),
-                ),
+                Err(linter) => match linter.into_chunk_linter() {
+                    Ok(linter) => group.add_chunk_expr_linter(name, linter),
+                    // Paragraph-scoped rules run over the whole document.
+                    Err(linter) => group.add(name, linter),
+                },
             };
             group.config.set_rule_enabled(name, true);
         }
@@ -220,6 +219,29 @@ impl Weirpack {
 #[cfg(test)]
 mod tests {
     use super::{Weirpack, WeirpackManifest};
+    use crate::linting::tests::assert_suggestion_result;
+
+    #[test]
+    fn lint_group_runs_paragraph_scoped_rules() {
+        let mut pack = Weirpack::new(WeirpackManifest::new());
+        pack.add_rule(
+            "AcrossSentences",
+            r#"
+            expr main (one. two)
+            let message "Use three."
+            let description "Test paragraph-scoped Weir."
+            let becomes "three"
+            let strategy "Exact"
+            let scope "Paragraph"
+            "#,
+        );
+
+        assert_suggestion_result(
+            "Zero. one. two.",
+            pack.to_lint_group().unwrap(),
+            "Zero. three.",
+        );
+    }
 
     #[test]
     fn round_trip_weirpack_bytes() {

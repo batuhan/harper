@@ -43,15 +43,16 @@ macro_rules! generate_boilerplate {
             group
         }
 
-        /// Add a Weir rule using its declared chunk/sentence scope.
+        /// Add a Weir rule using its declared scope.
         fn add_weir_linter(group: &mut LintGroup, name: &str, weir_code: &str) {
             let linter = WeirLinter::new(weir_code).unwrap();
             match linter.into_sentence_linter() {
                 Ok(linter) => group.add_sentence_expr_linter(name, linter),
-                Err(linter) => group.add_chunk_expr_linter(
-                    name,
-                    linter.into_chunk_linter().unwrap_or_else(|_| unreachable!()),
-                ),
+                Err(linter) => match linter.into_chunk_linter() {
+                    Ok(linter) => group.add_chunk_expr_linter(name, linter),
+                    // Paragraph-scoped rules run over the whole document.
+                    Err(linter) => group.add(name, linter),
+                },
             };
         }
 

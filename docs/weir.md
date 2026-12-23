@@ -306,7 +306,19 @@ let becomes "three"
 let scope "Sentence"
 ```
 
-The supported values are `Chunk` and `Sentence`.
+If a rule needs to match across sentences, set its scope to `Paragraph`.
+Matches never cross a paragraph break or run from one list item into the next.
+
+```plaintext
+expr main (is not about *. it's about)
+let message "State the second half directly."
+let description "Flags a contrast split over two sentences."
+let kind "Style"
+let becomes []
+let scope "Paragraph"
+```
+
+The supported values are `Chunk`, `Sentence` and `Paragraph`.
 The setting is optional; omitting it is the same as `let scope "Chunk"`.
 
 ## Adding Tests

@@ -42,6 +42,7 @@ enum ReplacementStrategy {
 enum WeirScope {
     Chunk,
     Sentence,
+    Paragraph,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -348,6 +349,7 @@ impl Linter for WeirLinter {
         let units: Box<dyn Iterator<Item = &[Token]> + '_> = match self.scope {
             WeirScope::Chunk => Box::new(document.iter_chunks()),
             WeirScope::Sentence => Box::new(document.iter_sentences()),
+            WeirScope::Paragraph => Box::new(document.iter_paragraphs()),
         };
 
         for unit in units {
@@ -578,6 +580,54 @@ pub mod tests {
     }
 
     #[test]
+    fn paragraph_scope_can_match_across_sentences() {
+        let source = r#"
+            expr main (one. two)
+            let message "Use three."
+            let description "Test paragraph-scoped Weir."
+            let kind "Miscellaneous"
+            let becomes "three"
+            let strategy "Exact"
+            let scope "Paragraph"
+
+            test "one. two." "three."
+            test "zero. one. two." "zero. three."
+        "#;
+
+        let mut linter = WeirLinter::new(source).unwrap();
+
+        assert_passes_all(&mut linter);
+        assert_eq!(2, linter.count_tests());
+
+        // Weir strings have no newline escape, so check line and block boundaries here.
+        let mut lint_count = |text: &str| {
+            linter
+                .lint(&Document::new_markdown_default_curated(text))
+                .len()
+        };
+        assert_eq!(1, lint_count("one.\ntwo."));
+        assert_eq!(0, lint_count("one.\n\ntwo."));
+        assert_eq!(0, lint_count("- one.\n- two."));
+        assert_eq!(0, lint_count("# one.\ntwo."));
+    }
+
+    #[test]
+    fn sentence_scope_does_not_match_across_sentences() {
+        let source = r#"
+            expr main (one. two)
+            let message "Use three."
+            let description "Test sentence-scoped Weir."
+            let kind "Miscellaneous"
+            let becomes "three"
+            let scope "Sentence"
+
+            allows "one. two."
+        "#;
+
+        assert_passes_all(&mut WeirLinter::new(source).unwrap());
+    }
+
+    #[test]
     fn invalid_scope_errors() {
         let source = r#"
             expr main one
@@ -585,7 +635,7 @@ pub mod tests {
             let description ""
             let kind "Miscellaneous"
             let becomes ""
-            let scope "Paragraph"
+            let scope "Page"
         "#;
 
         let res = WeirLinter::new(source);
